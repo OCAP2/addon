@@ -57,6 +57,17 @@ GVAR(nextId) = 0;
 // Only an empty-server auto-save may arm the automatic restart path.
 GVAR(autoRestartAfterEmptyPending) = false;
 
+/*
+  VARIABLE: OCAP_recorder_playerSnapshotState
+  Last full player-detail snapshot per "<ocapId>:<kind>", as
+  [frameNumber, payload, diffsSinceFullSnapshot]. Used to store follow-up
+  snapshots as diffs. [HashMap]
+*/
+GVAR(playerSnapshotState) = createHashMap;
+GVAR(zeusByUid) = createHashMap;
+GVAR(zeusLastCamera) = createHashMap;
+GVAR(zeusControlledUnits) = createHashMap;
+
 
 
 // save static setting values so changes during a mission don't interrupt timeline
@@ -132,6 +143,11 @@ call FUNC(addEventMission);
 // Add integration event handlers (chat, ACE, TFAR)
 call FUNC(addEventIntegrations);
 call FUNC(eh_fired_server);
+call FUNC(trackTrenches);
+
+call FUNC(trackServicing);
+
+call FUNC(trackConstructions);
 call FUNC(telemetryLoop);
 [] spawn FUNC(getStaticObjects);
 
@@ -141,7 +157,13 @@ call FUNC(telemetryLoop);
   private _pid = getPlayerID _x;
   [{
     private _info = getUserInfo _this;
-    !isNil "_info" && {_info isEqualType [] && {count _info >= 11}}
+    !isNil "_info" && {
+      _info isEqualType [] && {
+        count _info >= 11 && {
+          !isNull (_info param [10, objNull, [objNull]])
+        }
+      }
+    }
   }, {
     [_this, "connect"] call FUNC(adminUIcontrol);
   }, _pid, 30] call CBA_fnc_waitUntilAndExecute;
@@ -224,14 +246,38 @@ call EFUNC(extension,initSession);
   Conditional Start Recording
   We'll wait to see if auto-start is enabled and minPlayercount setting is met. This covers scenarios where someone changes the autostart setting during the mission as well, and excludes cases where autostart is disabled.
   If recording hasn't started already, we'll initialize it here assuming the above conditions are met.
-  The startRecording function checks internally if recording has already started by other means via whether GVAR(startTime) has been declared or not.
+  A recording started by other means, whether it already captures (GVAR(startTime) is set) or still registers or holds its registration paused, is left alone.
   Start recording AFTER Briefing screen, so the beginning of the recording matches the start of the actual mission session.
 */
 [
   {(getClientStateNumber > 9 && (call FUNC(getAutoStartPlayerCount)) >= EGVAR(settings,minPlayerCount) && GVAR(autoStart)) || !isNil QGVAR(startTime)},
   {
-    call FUNC(startRecording);
-    [QGVARMAIN(customEvent), ["generalEvent", "Mission has started!"]] call CBA_fnc_serverEvent;
+    // Recording started some other way already captures, registers the
+    // mission, or is held by a pause; a start now would undo an admin's
+    // pause.
+    private _held = missionNamespace getVariable [QGVAR(heldByPause), false];
+    if (
+      isNil QGVAR(startTime) &&
+      {!(missionNamespace getVariable [QEGVAR(extension,sessionPending), false])} &&
+      {!EGVAR(extension,sessionReady)} &&
+      {!_held}
+    ) then {
+      call FUNC(startRecording);
+    };
+    // Events are recorded once the capture runs, which waits for the
+    // extension to register the mission, or for a pause to be lifted.
+    // Give up when that failed.
+    [{
+      !isNil QGVAR(startTime) || {
+        !GVAR(recording) &&
+        {!(missionNamespace getVariable [QEGVAR(extension,sessionPending), false])} &&
+        {!EGVAR(extension,sessionReady)} &&
+        {!(missionNamespace getVariable [QGVAR(heldByPause), false])}
+      }
+    }, {
+      if (isNil QGVAR(startTime)) exitWith {};
+      [QGVARMAIN(customEvent), ["generalEvent", "Mission has started!"]] call CBA_fnc_serverEvent;
+    }] call CBA_fnc_waitUntilAndExecute;
   }
 ] call CBA_fnc_waitUntilAndExecute;
 

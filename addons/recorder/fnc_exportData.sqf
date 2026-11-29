@@ -56,21 +56,24 @@ if (isNil QGVAR(startTime)) exitWith {
   // if recording hasn't started, there's nothing to save
   LOG(["Export data call received, but recording of this session hasn't yet started."]);
 
-  {
+  // A short recording discarded at mission end is gone; say so.
+  private _status = ["OCAP was asked to save, but recording hasn't started yet.", "OCAP was asked to save, but the recording was already discarded when the mission ended."] select (missionNamespace getVariable [QGVAR(discardedAtEnd), false]);
+  [[_status], {
+    params ["_status"];
     [{!isNull player}, {
       player createDiaryRecord [
         "OCAPInfo",
         [
           "Status",
-          "<font color='#33FF33'>OCAP was asked to save, but recording hasn't started yet.</font>"
+          format ["<font color='#33FF33'>%1</font>", _this]
         ], taskNull, "", false
       ];
       player setDiarySubjectPicture [
         "OCAPInfo",
         "\A3\ui_f\data\igui\cfg\simpleTasks\types\use_ca.paa"
       ];
-    }] call CBA_fnc_waitUntilAndExecute;
-  } remoteExecCall ["call", 0, true];
+    }, _status] call CBA_fnc_waitUntilAndExecute;
+  }] remoteExecCall ["call", 0, true];
 };
 
 
@@ -106,10 +109,7 @@ if (_frameTimeDuration < GVAR(minMissionTime) && !_overrideLimits) exitWith {
 call FUNC(stopRecording);
 private _endFrameNumber = GVAR(captureFrameNo);
 
-if (!isNil QGVAR(PFHObject)) then {
-  [GVAR(PFHObject)] call CBA_fnc_deletePerFrameHandlerObject;
-  GVAR(PFHObject) = nil;
-};
+call FUNC(removeCaptureHandlers);
 
 private _winSide = if (isNil "_side") then {""} else {if (_side isEqualTo sideUnknown) then {""} else {str _side}};
 private _endMessage = if (isNil "_message") then {if (_winSide == "") then {"Mission ended"} else {""}} else {_message};
@@ -127,16 +127,16 @@ INFO_3("Saving recording — mission: %1 | frames: %2 | tag: %3",GVAR(missionNam
 // Save is now asynchronous — the extension returns immediately and will fire
 // a :MISSION:SAVED: ExtensionCallback when the write + upload finishes.
 // The final success/failure notification is driven from that callback in
-// fnc_initSession.sqf.
+// fnc_handleCallback.sqf.
 INFO_2("Mission save queued — mission: %1 | frames: %2",GVAR(missionName),_endFrameNumber);
-[":MISSION:SAVE:", []] call EFUNC(extension,sendData);
+[":MISSION:SAVE:", [_saveTag]] call EFUNC(extension,sendData);
 OCAPEXTLOG(ARR4("Queued recording of mission",GVAR(missionName),"with tag",_saveTag));
 
 // Interim "saving..." toast; the final result comes from :MISSION:SAVED:
 [format["OCAP saving %1 (%2 frames) — upload will follow", briefingName, _endFrameNumber], 1, [1, 1, 1, 1]] remoteExec ["CBA_fnc_notify", [0, -2] select isDedicated];
 // Interim diary record. The final "exported successfully" / "upload failed"
 // record is appended from the :MISSION:SAVED: ExtensionCallback handler in
-// fnc_initSession.sqf once the async save completes.
+// fnc_handleCallback.sqf once the async save completes.
 [[GVAR(missionName), GVAR(captureFrameNo)], {
   params ["_missionName", "_endFrame"];
 
@@ -158,14 +158,4 @@ OCAPEXTLOG(ARR4("Queued recording of mission",GVAR(missionName),"with tag",_save
 }] remoteExec ["call", [0, -2] select isDedicated, true];
 
 // reset vars in case a new recording is started
-GVAR(captureFrameNo) = 0;
-publicVariable QGVAR(captureFrameNo);
-GVAR(startTime) = nil;
-{
-  _x setVariable [QGVARMAIN(isInitialized), nil];
-  _x setVariable [QGVARMAIN(exclude), nil];
-  _x setVariable [QGVARMAIN(id), nil];
-  _x setVariable [QGVARMAIN(unitType), nil];
-} count (allUnits + allDeadMen + vehicles);
-GVAR(nextId) = 0;
-EGVAR(extension,sessionReady) = false;
+call FUNC(resetRecording);

@@ -5,7 +5,12 @@ PREP(init);
 PREP(updateTime);
 
 PREP(startRecording);
+PREP(announceRecording);
 PREP(stopRecording);
+PREP(removeCaptureHandlers);
+PREP(resetRecording);
+PREP(discardRecording);
+PREP(handleMissionEnded);
 PREP(autoRestartMonitor);
 PREP(getAutoStartPlayerCount);
 PREP(captureLoop);
@@ -35,17 +40,35 @@ PREP(eh_killed);
 PREP(getInstigator);
 PREP(getEventWeaponText);
 PREP(getWeaponDisplayData);
+PREP(getConfigDisplayName);
 
 PREP(entityMonitors);
 PREP(telemetryLoop);
 
 PREP(aceExplosives);
+PREP(recordExplosion);
+PREP(trackTrenches);
+PREP(trackServicing);
+PREP(trackConstructions);
+PREP(submitStaticWeapon);
 
 PREP(addEventIntegrations);
 PREP(getStaticObjects);
 PREP(trackSectors);
 PREP(handleChatMessage);
 PREP(radioEvent);
+
+PREP(installPlayerTrackingClients);
+PREP(submitPlayerSnapshot);
+PREP(diffSnapshotPayload);
+PREP(encodeJSON);
+PREP(ensureZeusEntity);
+PREP(trackZeus);
+PREP(submitZeusCamera);
+PREP(submitZeusPing);
+PREP(submitZeusModule);
+PREP(recordRadioPropagation);
+PREP(recordWeather);
 
 PREP(exportData);
 

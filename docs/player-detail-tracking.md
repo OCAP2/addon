@@ -116,6 +116,18 @@ Recordings made before this change are converted by
 through the mods' own stringtables and keeps it exactly as recorded when they have
 no English for it.
 
+## ACE training levels
+
+`traits.ace` holds the medic (0-2) and engineer (0-2) level ACE acts on, read the
+way `ace_medical_treatment_fnc_isMedic` and `ace_repair_fnc_isEngineer` read them.
+Next to each, `medicDefault` / `engineerDefault` is `true` when that level is the
+unit's class level, i.e. the Eden attribute was left on "Default". The level alone
+cannot tell: ACE's Eden attributes store nothing when the chosen level equals the
+class's, and `ace_repair` clears the engine `engineer` trait on every engineer
+class at InitPost and stores `ACE_IsEngineer = true` instead. Eden, the Assign
+modules and Zeus always store a number. "None" on a class without the trait stores
+nothing either, so in game and in the recording it is the same as "Default".
+
 ## Snapshot diffs
 
 A follow-up snapshot carries only what changed. Nested HashMaps are walked, and

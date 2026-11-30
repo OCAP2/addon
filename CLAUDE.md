@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
@@ -7,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 OCAP2 (Operation Capture and Playback v2) is an Arma 3 addon that records gameplay data during missions for web-based playback analysis. It captures unit positions, vehicles, weapons, markers, and events to facilitate tactical analysis and training.
 
 **Language**: SQF (Arma 3 scripting language)
-**Dependencies**: Arma 3 2.04+, CBA (Community Base Addons), optional ACE3 integration
+**Dependencies**: Arma 3 2.10+, CBA (Community Base Addons), optional ACE3 integration
 
 ## Build
 
@@ -27,8 +29,7 @@ Modular CBA-style addon structure:
 addons/
 ├── main/           # Core settings, macros, version info
 ├── recorder/       # Capture loop, event handlers, export
-├── database/       # Database connection, metrics, real-time data streaming
-└── extension/      # Extension DLL wrapper
+└── extension/      # Extension calls, callbacks, and session registration
 ```
 
 Each addon follows XEH structure:
@@ -43,8 +44,8 @@ Each addon follows XEH structure:
 - **recorder/fnc_captureLoop.sqf**: Core capture loop, tracks units and vehicles per frame
 - **recorder/fnc_addEventMission.sqf**: Mission event handlers setup
 - **recorder/fnc_eh_firedMan.sqf**: Fired event handler with projectile tracking
-- **database/fnc_initDB.sqf**: Database connection and mission context initialization
-- **database/fnc_metricsLoop.sqf**: Server performance metrics collection
+- **extension/fnc_initSession.sqf**: Initial extension session state
+- **extension/fnc_handleCallback.sqf**: Storage readiness and mission registration callbacks
 
 ### Configuration
 

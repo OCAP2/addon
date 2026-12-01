@@ -94,3 +94,15 @@ or saved. The suite replaces recording state and resets per-unit recording
 variables, and a recording start it simulates also satisfies the auto-start
 waiter; restart the mission afterwards. It is an opt-in test artifact, not
 included in the release PBOs.
+
+`chat_redaction_regressions.sqf` checks that a `#login` chat command reaches the
+extension with everything after `#login` masked, in any case and spacing, while
+ordinary chat and `#login` inside a sentence are recorded as typed. It needs no
+players and runs in a moment. Execute it on the server of the test build:
+
+```sqf
+execVM "tests\chat_redaction_regressions.sqf";
+```
+
+The RPT must end with `[OCAP chat redaction] ALL TESTS PASSED`. Extension writes
+are intercepted and restored afterwards.

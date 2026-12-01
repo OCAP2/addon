@@ -12,6 +12,9 @@ if (parseNumber _strID > 1) then {
 
 private _senderOcapId = _person getVariable [QGVARMAIN(id), -1];
 
+// A #login command carries the server admin password: record the command only.
+_text = [_text] call FUNC(redactLoginCommand);
+
 [":EVENT:CHAT:", [
   GVAR(captureFrameNo),
   _senderOcapId,

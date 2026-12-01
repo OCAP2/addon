@@ -96,8 +96,9 @@ waiter; restart the mission afterwards. It is an opt-in test artifact, not
 included in the release PBOs.
 
 `chat_redaction_regressions.sqf` checks that a `#login` chat command reaches the
-extension with everything after `#login` masked, in any case and spacing, while
-ordinary chat and `#login` inside a sentence are recorded as typed. It needs no
+extension with everything after `#login` masked, in any case and behind any
+Unicode whitespace, a non-breaking space included, while ordinary chat and
+`#login` inside a sentence are recorded as typed. It needs no
 players and runs in a moment. Execute it on the server of the test build:
 
 ```sqf

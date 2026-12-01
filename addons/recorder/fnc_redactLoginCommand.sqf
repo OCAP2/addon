@@ -11,6 +11,9 @@ Description:
 
   Matches the command in any case, ignoring surrounding whitespace, like the
   OCAP web server, which masks the same way for recordings from older addons.
+  Whitespace is every Unicode White_Space character plus U+FEFF, the set the
+  web server trims, so a leading non-breaking space cannot hide the command.
+  `trim` alone would not do: it removes only spaces, tabs and line breaks.
 
 Parameters:
   _text - The chat message [String]
@@ -32,8 +35,19 @@ Author:
 
 params [["_text", "", [""]]];
 
-private _message = trim _text;
-private _command = _message select [0, 6];
+// Unicode code points of Go's unicode.IsSpace, and U+FEFF, which JavaScript's
+// trim removes as well.
+private _spaces = [
+  9, 10, 11, 12, 13, 32, 133, 160, 5760,
+  8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202,
+  8232, 8233, 8239, 8287, 12288, 65279
+];
+
+private _chars = toArray _text;
+private _start = _chars findIf {!(_x in _spaces)};
+if (_start < 0) exitWith {_text};
+
+private _command = toString (_chars select [_start, 6]);
 if (toLower _command isNotEqualTo "#login") exitWith {_text};
-if (trim (_message select [6]) isEqualTo "") exitWith {_command};
+if ((_chars select [_start + 6]) findIf {!(_x in _spaces)} < 0) exitWith {_command};
 _command + " ********"

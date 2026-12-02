@@ -56,6 +56,7 @@ PREP(addEventIntegrations);
 PREP(getStaticObjects);
 PREP(trackSectors);
 PREP(handleChatMessage);
+PREP(redactLoginCommand);
 PREP(radioEvent);
 
 PREP(installPlayerTrackingClients);

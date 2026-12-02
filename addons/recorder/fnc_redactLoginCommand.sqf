@@ -47,7 +47,10 @@ private _chars = toArray _text;
 private _start = _chars findIf {!(_x in _spaces)};
 if (_start < 0) exitWith {_text};
 
+// Slices pass an explicit count: the count became optional only in Arma 2.14,
+// and the recorder still supports 2.10.
 private _command = toString (_chars select [_start, 6]);
 if (toLower _command isNotEqualTo "#login") exitWith {_text};
-if ((_chars select [_start + 6]) findIf {!(_x in _spaces)} < 0) exitWith {_command};
+private _rest = _start + 6;
+if ((_chars select [_rest, count _chars - _rest]) findIf {!(_x in _spaces)} < 0) exitWith {_command};
 _command + " ********"

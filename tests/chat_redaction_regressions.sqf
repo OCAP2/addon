@@ -44,6 +44,7 @@ try {
     [_bom + _ideographicSpace + _nel + "#LOGIN hunter2", "#LOGIN ********", "any leading Unicode whitespace is skipped"],
     ["#login" + _nbsp + "hunter2", "#login ********", "a non-breaking space before the password still masks it"],
     ["#login" + _nbsp + _ideographicSpace, "#login", "trailing Unicode whitespace alone is not a password"],
+    [_nbsp + "#LOGIN", "#LOGIN", "a command at the very end of the message has nothing after it to scan"],
     [_nbsp + "say #login hunter2", _nbsp + "say #login hunter2", "other messages keep their whitespace"],
     [_nbsp, _nbsp, "a message of whitespace alone is unchanged"]
   ];

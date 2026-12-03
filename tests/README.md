@@ -95,6 +95,27 @@ variables, and a recording start it simulates also satisfies the auto-start
 waiter; restart the mission afterwards. It is an opt-in test artifact, not
 included in the release PBOs.
 
+`admin_ui_regressions.sqf` checks that the Administrator UI setting
+(`OCAP_enabledAdministratorUI`) only shows or hides the diary entry. A player in
+the administrator list raises `OCAP_setFocusStart` from their own machine and is
+accepted with the UI disabled, after turning it on and after turning it off
+again, while the entry appears and disappears on their client. Once out of the
+list (and logged out), they are rejected with the UI off and on, and turning the
+UI on gives them neither the entry nor `OCAP_hasAdminControls`. A server-local call is always
+accepted. Execute it on the server with one connected player who is not logged
+in as admin and not the listen host:
+
+```sqf
+[testClient] execVM "tests\admin_ui_regressions.sqf";
+```
+
+The client raises the event with `remoteExecCall` to `CBA_fnc_localEvent`, so
+allow `CBA_fnc_localEvent` and `call` in the test mission's `CfgRemoteExec`. The
+event's work (`OCAP_recorder_fnc_setFocusStart`) is stubbed, so it needs the test
+build and no recording. The RPT must end with
+`[OCAP admin UI] ALL TESTS PASSED`; the suite restores the list, the setting
+and the client's entry afterwards.
+
 `chat_redaction_regressions.sqf` checks that a `#login` chat command reaches the
 extension with everything after `#login` masked, in any case and behind any
 Unicode whitespace, a non-breaking space included, while ordinary chat and

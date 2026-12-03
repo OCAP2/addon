@@ -115,3 +115,16 @@ event's work (`OCAP_recorder_fnc_setFocusStart`) is stubbed, so it needs the tes
 build and no recording. The RPT must end with
 `[OCAP admin UI] ALL TESTS PASSED`; the suite restores the list, the setting
 and the client's entry afterwards.
+
+`chat_redaction_regressions.sqf` checks that a `#login` chat command reaches the
+extension with everything after `#login` masked, in any case and behind any
+Unicode whitespace, a non-breaking space included, while ordinary chat and
+`#login` inside a sentence are recorded as typed. It needs no
+players and runs in a moment. Execute it on the server of the test build:
+
+```sqf
+execVM "tests\chat_redaction_regressions.sqf";
+```
+
+The RPT must end with `[OCAP chat redaction] ALL TESTS PASSED`. Extension writes
+are intercepted and restored afterwards.

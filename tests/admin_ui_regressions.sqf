@@ -34,6 +34,14 @@ private _raise = {
   [OCAP_test_done, format ["client raised the event with frame %1", _frame]] call _assert;
 };
 
+// The setting changed as an admin changes it: through CBA, whose change handler applies it to every
+// player (OCAP_recorder_fnc_adminUIcontrol's "setting"); a server value above the mission's.
+private _setUI = {
+  params ["_value"];
+  ["OCAP_enabledAdministratorUI", _value, 2, "server"] call CBA_settings_fnc_set;
+  [OCAP_enabledAdministratorUI isEqualTo _value, format ["the setting is %1 through CBA", _value]] call _assert;
+};
+
 // Whether the client's player has the diary entry, asked on the client once it settled.
 private _clientHasEntry = {
   params ["_expected"];
@@ -53,7 +61,7 @@ private _clientHasEntry = {
 
 try {
   // Authorized remote caller (in the administrator list) with the Administrator UI disabled
-  OCAP_enabledAdministratorUI = false;
+  [false] call _setUI;
   OCAP_administratorList = [getPlayerUID _client];
   [_pid, "connect"] call OCAP_recorder_fnc_adminUIcontrol;
   [_client getVariable ["OCAP_hasAdminControls", false], "listed player has the controls with the UI disabled"] call _assert;
@@ -62,20 +70,32 @@ try {
   [OCAP_test_focus isEqualTo [101], "authorized remote caller is accepted with the UI disabled"] call _assert;
 
   // Live off -> on: the entry appears, the rights are unchanged
-  OCAP_enabledAdministratorUI = true;
-  [_pid, "setting"] call OCAP_recorder_fnc_adminUIcontrol;
+  [true] call _setUI;
   [_client getVariable ["OCAP_hasAdminControls", false], "turning the UI on keeps the controls"] call _assert;
   [[true] call _clientHasEntry, "client shows the diary entry once the UI is on"] call _assert;
   [102] call _raise;
   [OCAP_test_focus isEqualTo [101, 102], "authorized remote caller is accepted with the UI enabled"] call _assert;
 
   // Live on -> off: the entry goes, the rights stay
-  OCAP_enabledAdministratorUI = false;
-  [_pid, "setting"] call OCAP_recorder_fnc_adminUIcontrol;
+  [false] call _setUI;
   [[false] call _clientHasEntry, "client loses the diary entry once the UI is off"] call _assert;
   [_client getVariable ["OCAP_hasAdminControls", false], "turning the UI off keeps the controls"] call _assert;
   [103] call _raise;
   [OCAP_test_focus isEqualTo [101, 102, 103], "authorized remote caller is still accepted after the UI is turned off"] call _assert;
+
+  // On, then off before the client acted on it: the entry it was about to show must not appear
+  // later (its show waits for the next frame on the client, the hide doesn't)
+  [{
+    ["OCAP_enabledAdministratorUI", true, 2, "server"] call CBA_settings_fnc_set;
+    ["OCAP_enabledAdministratorUI", false, 2, "server"] call CBA_settings_fnc_set;
+  }] call CBA_fnc_directCall;
+  [!OCAP_enabledAdministratorUI, "the setting is off again through CBA"] call _assert;
+  sleep 3;  // long enough for a stale show to have run
+  [[false] call _clientHasEntry, "a show overtaken by a hide leaves no diary entry"] call _assert;
+  [true] call _setUI;
+  [[true] call _clientHasEntry, "turning the UI on afterwards still shows the entry"] call _assert;
+  [false] call _setUI;
+  [[false] call _clientHasEntry, "and turning it off removes it"] call _assert;
 
   // Unauthorized caller: no longer listed and not an admin ("logout" drops the rights, as for an admin logging out)
   OCAP_administratorList = [];
@@ -83,8 +103,7 @@ try {
   [!(_client getVariable ["OCAP_hasAdminControls", false]), "logging out drops the controls"] call _assert;
   [104] call _raise;
   [OCAP_test_focus isEqualTo [101, 102, 103], "unauthorized remote caller is rejected with the UI disabled"] call _assert;
-  OCAP_enabledAdministratorUI = true;
-  [_pid, "setting"] call OCAP_recorder_fnc_adminUIcontrol;
+  [true] call _setUI;
   [!(_client getVariable ["OCAP_hasAdminControls", false]), "turning the UI on grants an unauthorized player no controls"] call _assert;
   [105] call _raise;
   [OCAP_test_focus isEqualTo [101, 102, 103], "unauthorized remote caller is rejected with the UI enabled"] call _assert;
@@ -99,7 +118,7 @@ try {
 
 OCAP_recorder_fnc_setFocusStart = _savedFocus;
 OCAP_administratorList = _savedList;
-OCAP_enabledAdministratorUI = _savedUI;
+["OCAP_enabledAdministratorUI", _savedUI, 2, "server"] call CBA_settings_fnc_set;
 [_pid, "connect"] call OCAP_recorder_fnc_adminUIcontrol;
 if (_error isNotEqualTo "") then {
   diag_log format ["[OCAP admin UI] FAIL: %1", _error];

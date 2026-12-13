@@ -99,7 +99,10 @@ included in the release PBOs.
 (`OCAP_enabledAdministratorUI`) only shows or hides the diary entry. A player in
 the administrator list raises `OCAP_setFocusStart` from their own machine and is
 accepted with the UI disabled, after turning it on and after turning it off
-again, while the entry appears and disappears on their client. Once out of the
+again, while the entry appears and disappears on their client. The setting is
+changed through `CBA_settings_fnc_set` (source "server"), so its change handler
+is what applies it, and turning it on and off in the same frame must leave no
+entry behind. Once out of the
 list (and logged out), they are rejected with the UI off and on, and turning the
 UI on gives them neither the entry nor `OCAP_hasAdminControls`. A server-local call is always
 accepted. Execute it on the server with one connected player who is not logged

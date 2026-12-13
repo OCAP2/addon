@@ -60,11 +60,15 @@ _fnc_addControls = {
 	  // the diary entry only while the Administrator UI is enabled
 	if (!GVARMAIN(enabledAdministratorUI)) exitWith {};
 
-	  // add controls to diary entry
+	  // add controls to diary entry, once the client is past the briefing and has a player
 	{
+		  // Variable: OCAP_diary_adminControls_request
+		  // Counts the show and hide requests the server sent this client (client missionNamespace). A delayed show only creates the entry if no newer request came after it, so a hide that arrives first wins.
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
 		[{
 			getClientStateNumber > 9 && !isNull player
 		}, {
+			if (_this isNotEqualTo EGVAR(diary,adminControls_request)) exitWith {};
 			player createDiarySubject [
 				QEGVAR(diary,adminControls_subject),
 				"OCAP Admin",
@@ -84,13 +88,14 @@ _fnc_addControls = {
 					]
 				]
 			];
-		}] call CBA_fnc_waitUntilAndExecute;
+		}, EGVAR(diary,adminControls_request)] call CBA_fnc_waitUntilAndExecute;
 	} remoteExec ["call", _owner];
 };
 
 _fnc_removeControls = {
 	params ["_owner", "_unit"];
 	{
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
 		player removeDiarySubject QEGVAR(diary,adminControls_subject);
 		player setVariable [QGVARMAIN(hasAdminControls), false, 2];
 	} remoteExec ["call", _owner];
@@ -104,6 +109,7 @@ _fnc_removeControls = {
 if (_event isEqualTo "setting") exitWith {
 	if !(_unit getVariable [QGVARMAIN(hasAdminControls), false]) exitWith {};
 	{
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
 		player removeDiarySubject QEGVAR(diary,adminControls_subject);
 	} remoteExec ["call", _owner];
 	[_owner, _unit] call _fnc_addControls;

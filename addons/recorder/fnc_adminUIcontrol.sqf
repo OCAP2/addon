@@ -8,10 +8,13 @@
 
 	    - <OCAP_recorder_fnc_eh_onUserAdminStateChanged> to add/remove when a player logs in or out as admin on the server
 	    - <OCAP_recorder_fnc_eh_onUserSelectedPlayer> at mission start to determine if a player is in <OCAP_administratorList>
+	    - <OCAP_enabledAdministratorUI> changing during the mission, for every player ("setting")
+
+	    With <OCAP_enabledAdministratorUI> off, nobody gets the entry and anyone who has it loses it. It only hides the entry: <OCAP_hasAdminControls> stays, so those players can still raise the recording events.
 
 	  Parameters:
 	    _PID - PlayerID indicating unique network client on the server [String]
-	    _event - Event that triggered this call [[String], one of: "connect", "login", "logout"]
+	    _event - Event that triggered this call [[String], one of: "connect", "login", "logout", "setting"]
 
 	  Returns:
 	    Nothing
@@ -52,11 +55,20 @@ if (isNull _unit) exitWith {
 
 _fnc_addControls = {
 	params ["_owner", "_unit"];
-	  // add controls to diary entry
+	  // set variable on unit
+	_unit setVariable [QGVARMAIN(hasAdminControls), true];
+	  // the diary entry only while the Administrator UI is enabled
+	if (!GVARMAIN(enabledAdministratorUI)) exitWith {};
+
+	  // add controls to diary entry, once the client is past the briefing and has a player
 	{
+		  // Variable: OCAP_diary_adminControls_request
+		  // Counts the show and hide requests the server sent this client (client missionNamespace). A delayed show only creates the entry if no newer request came after it, so a hide that arrives first wins.
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
 		[{
 			getClientStateNumber > 9 && !isNull player
 		}, {
+			if (_this isNotEqualTo EGVAR(diary,adminControls_request)) exitWith {};
 			player createDiarySubject [
 				QEGVAR(diary,adminControls_subject),
 				"OCAP Admin",
@@ -76,23 +88,31 @@ _fnc_addControls = {
 					]
 				]
 			];
-		}] call CBA_fnc_waitUntilAndExecute;
+		}, EGVAR(diary,adminControls_request)] call CBA_fnc_waitUntilAndExecute;
 	} remoteExec ["call", _owner];
-
-	  // set variable on unit
-	_unit setVariable [QGVARMAIN(hasAdminControls), true];
 };
 
 _fnc_removeControls = {
 	params ["_owner", "_unit"];
 	{
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
 		player removeDiarySubject QEGVAR(diary,adminControls_subject);
 		player setVariable [QGVARMAIN(hasAdminControls), false, 2];
 	} remoteExec ["call", _owner];
 
 	  // Variable: OCAP_hasAdminControls
-	  // Applied on units processed in <OCAP_recorder_fnc_adminUIControl>. Indicates whether or not they have the administrative diary entry available. Server missionNamespace only.
+	  // Applied on units processed in <OCAP_recorder_fnc_adminUIControl>. Indicates whether or not they have the administrative controls: the right to raise the recording events, and the diary entry while <OCAP_enabledAdministratorUI> is on. Server missionNamespace only.
 	_unit setVariable [QGVARMAIN(hasAdminControls), false];
+};
+
+// Administrator UI turned on or off: only the entry follows, the controls stay
+if (_event isEqualTo "setting") exitWith {
+	if !(_unit getVariable [QGVARMAIN(hasAdminControls), false]) exitWith {};
+	{
+		EGVAR(diary,adminControls_request) = (missionNamespace getVariable [QEGVAR(diary,adminControls_request), 0]) + 1;
+		player removeDiarySubject QEGVAR(diary,adminControls_subject);
+	} remoteExec ["call", _owner];
+	[_owner, _unit] call _fnc_addControls;
 };
 
 // check if admin

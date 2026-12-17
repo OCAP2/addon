@@ -17,6 +17,34 @@ the server-side submission checks run.
 
 ## Suites
 
+`marker_type_regressions.sqf` checks startup markers, scripted marker creation,
+updates and deletions. It also checks that the server rejects an excluded type
+when a submission bypasses the originating machine's filter. Use a fresh CBA-only
+multiplayer mission with the OCAP test build on the server and add the following
+to the mission's `cba_settings.sqf`.
+
+```sqf
+force OCAP_settings_autoStart = false;
+force OCAP_settings_excludeMarkerTypeFromRecord = "['Empty']";
+```
+
+Set `cba_settings_hasSettingsFile = 1;` in `description.ext` if the mission was
+saved without CBA.
+
+Copy the script into the mission's `tests/` folder and run on the server after
+briefing. The default origin is the dedicated server or listen host.
+
+```sqf
+[] execVM "tests\marker_type_regressions.sqf";
+```
+
+For a remote-origin run, start a fresh mission and have a client join in progress.
+Pass the client's network owner, for example `owner testClient` for a named
+playable unit. If the mission restricts `CfgRemoteExec`, allow `call` for this
+disposable test. The server RPT should end with `[OCAP marker types] ALL TESTS
+PASSED`. The script intercepts extension writes and consumes the initial marker
+scan. Restart the mission after the run.
+
 `recorder_regressions.sqf` and `client_sampler_regressions.sqf` exercise the
 installed addon's actual submission functions, sampling callbacks, export reset
 and restart entry point. They require Arma multiplayer; HEMTT checks/builds do not

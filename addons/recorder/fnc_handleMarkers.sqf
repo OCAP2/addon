@@ -41,14 +41,6 @@ Author:
 GVAR(trackedMarkers) = []; // Markers which we save into replay
 GVAR(trackedMarkerStates) = createHashMap;
 
-// VARIABLE: OCAP_recorder_excludeMarkerTypeList
-// Parsed list of marker type classnames excluded from recording, as configured in <OCAP_settings_excludeMarkerTypeFromRecord>.
-GVAR(excludeMarkerTypeList) = if (!isNil QEGVAR(settings,excludeMarkerTypeFromRecord)) then {
-  parseSimpleArray EGVAR(settings,excludeMarkerTypeFromRecord)
-} else {
-  []
-};
-
 // VARIABLE: OCAP_listener_markers
 // Contains handle for <OCAP_handleMarker> CBA event handler.
 
@@ -74,8 +66,6 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         };
       };
 
-      // A marker whose type is excluded (for example "Empty" zeus location markers)
-      // is not recorded, so no delete event for it needs to be sent either.
       if (_type in GVAR(excludeMarkerTypeList)) exitWith {
         if (GVARMAIN(isDebug)) then {
           OCAPEXTLOG(ARR4("MARKER:CREATE: Marker",_mrk_name,"excluded by type",_type));
@@ -152,6 +142,9 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
     case "UPDATED":{
 
+      // Keep the last recorded state so a later deletion can still close the marker.
+      if (_type in GVAR(excludeMarkerTypeList)) exitWith {};
+
       if (_mrk_name in GVAR(trackedMarkers)) then {
         if (isNil "_dir") then {_dir = 0};
 
@@ -187,8 +180,9 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
 
 
-// handle created markers
-{
+// Pass the server's settings snapshot with the handler install, including for JIP.
+[GVAR(excludeMarkerTypeList), {
+  GVAR(excludeMarkerTypeList) = _this;
   GVAR(excludeMarkerList) = if (!isNil QEGVAR(settings,excludeMarkerFromRecord)) then {
     parseSimpleArray EGVAR(settings,excludeMarkerFromRecord)
   } else {
@@ -200,7 +194,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
     Description:
       Tracks marker creations. Present on server and all clients. Ignores remotely-owned markers.
 
-      References <OCAP_settings_excludeMarkerFromRecord> on each local machine to determine if a marker should be recorded.
+      Applies <OCAP_settings_excludeMarkerFromRecord> immediately and <OCAP_settings_excludeMarkerTypeFromRecord> after scripted marker setup.
 
       If so, sends marker data to <OCAP_handleMarker> on the server for processing.
  */
@@ -220,10 +214,6 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         _isExcluded = true;
       };
     } forEach GVAR(excludeMarkerList);
-    // check for an excluded marker type, e.g. the "Empty" type of zeus location markers
-    if ((markerType _marker) in GVAR(excludeMarkerTypeList)) then {
-      _isExcluded = true;
-    };
     if (_isExcluded) exitWith {};
 
     private _event = _this;
@@ -231,9 +221,12 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
     [{
       params["_marker", "_channelNumber", "_owner", "_local", "_creationTime"];
+      // Scripted markers can receive their final type after MarkerCreated fires.
+      private _shape = markerShape _marker;
+      private _type = markerType _marker;
+      if (_shape isEqualTo "" || {_type in GVAR(excludeMarkerTypeList)}) exitWith {};
+
       _pos = ATLToASL (markerPos [_marker, true]);
-      _type = markerType _marker;
-      _shape = markerShape _marker;
       _size = markerSize _marker;
       _dir = markerDir _marker;
       _brush = markerBrush _marker;
@@ -255,9 +248,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
     Description:
       Tracks marker updates (moves). Present on server and all clients. Ignores remotely-owned markers.
 
-      References <OCAP_settings_excludeMarkerFromRecord> on each local machine to determine if a marker should be recorded.
-
-      If so, sends marker data to <OCAP_handleMarker> on the server for processing.
+      Applies <OCAP_settings_excludeMarkerFromRecord> and <OCAP_settings_excludeMarkerTypeFromRecord> before sending an update.
   */
   addMissionEventHandler["MarkerUpdated", {
     params["_marker", "_local"];
@@ -275,11 +266,10 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         _isExcluded = true;
       };
     } forEach GVAR(excludeMarkerList);
-    // check for an excluded marker type, e.g. the "Empty" type of zeus location markers
-    if ((markerType _marker) in GVAR(excludeMarkerTypeList)) then {
-      _isExcluded = true;
-    };
     if (_isExcluded) exitWith {};
+
+    private _type = markerType _marker;
+    if (_type in GVAR(excludeMarkerTypeList)) exitWith {};
 
     private _pos = ATLToASL (markerPos [_marker, true]);
     private _dir = markerDir _marker;
@@ -287,7 +277,6 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
     private _text = markerText _marker;
     private _color = markerColor _marker;
     private _size = markerSize _marker;
-    private _type = markerType _marker;
     private _brush = markerBrush _marker;
     private _shape = markerShape _marker;
 
@@ -332,7 +321,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
     [QGVARMAIN(handleMarker), ["DELETED", _marker, player]] call CBA_fnc_serverEvent;
   }];
-} remoteExec["call", 0, true];
+}] remoteExec["call", 0, true];
 
 
 
@@ -351,17 +340,14 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
           _isExcluded = true;
         };
       } forEach GVAR(excludeMarkerList);
-      // check for an excluded marker type, e.g. the "Empty" type of zeus location markers
-      if ((markerType _marker) in GVAR(excludeMarkerTypeList)) then {
-        _isExcluded = true;
-      };
       if (_isExcluded) then {continue};
 
+      private _type = markerType _marker;
+      if (_type in GVAR(excludeMarkerTypeList)) then {continue};
 
       // "Started polling starting markers" remoteExec ["hint", 0];
       // get intro object markers
       _pos = ATLToASL (markerPos [_marker, true]);
-      _type = markerType _marker;
       _shape = markerShape _marker;
       _size = markerSize _marker;
       _dir = markerDir _marker;

@@ -100,6 +100,7 @@ GVAR(excludeMarkerList) = if (!isNil QEGVAR(settings,excludeMarkerFromRecord)) t
   []
 };
 
+// Used by the server receiver and sent with marker handlers to clients.
 GVAR(excludeMarkerTypeList) = if (!isNil QEGVAR(settings,excludeMarkerTypeFromRecord)) then {
   parseSimpleArray EGVAR(settings,excludeMarkerTypeFromRecord)
 } else {

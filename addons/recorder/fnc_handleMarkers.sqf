@@ -13,6 +13,7 @@ Description:
   Due to the nature of locality and single-view playback, markers of the same name which exist in different states on different clients may display odd behavior during playback.
 
   Marker exclusions as configured in <OCAP_settings_excludeMarkerFromRecord> and <OCAP_settings_excludeMarkerTypeFromRecord> are handled client-side to avoid unnecessary network traffic.
+  The server remembers markers skipped by type so their first allowed update can create them in playback.
 
   This will also wait until the mission proceeds past the briefing screen, then gather all existing markers and send them to the server for entry onto the Editor/Briefing Markers layer during playback.
 
@@ -40,6 +41,8 @@ Author:
 // Entries are added at marker create events and removed at marker delete events to avoid duplicate processing.
 GVAR(trackedMarkers) = []; // Markers which we save into replay
 GVAR(trackedMarkerStates) = createHashMap;
+// Keep the creator of each live, excluded marker so any client can reveal it.
+GVAR(deferredMarkerOwners) = createHashMap;
 
 // VARIABLE: OCAP_listener_markers
 // Contains handle for <OCAP_handleMarker> CBA event handler.
@@ -48,9 +51,24 @@ GVAR(trackedMarkerStates) = createHashMap;
 // Handles marker creation, modification, and deletion events.
 EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
+  params["_eventType", "_mrk_name", "_mrk_owner", "_pos", "_type", "_shape", "_size", "_dir", "_brush", "_color", "_alpha", "_text", ["_forceGlobal", false], ["_creationTime", 0], ["_polyline", []]];
+
+  // These entries follow the live markers even while recording is paused.
+  if (_eventType isEqualTo "DEFERRED") exitWith {
+    if (_type in GVAR(excludeMarkerTypeList) && {!(_mrk_name in GVAR(trackedMarkers))}) then {
+      GVAR(deferredMarkerOwners) getOrDefault [_mrk_name, _mrk_owner, true];
+    };
+  };
+  if (_eventType isEqualTo "DELETED") then {
+    GVAR(deferredMarkerOwners) deleteAt _mrk_name;
+  };
   if (!SHOULDSAVEEVENTS) exitWith {};
 
-  params["_eventType", "_mrk_name", "_mrk_owner", "_pos", "_type", "_shape", "_size", "_dir", "_brush", "_color", "_alpha", "_text", ["_forceGlobal", false], ["_creationTime", 0]];
+  private _revealedByUpdate = _eventType isEqualTo "UPDATED" && {_mrk_name in GVAR(deferredMarkerOwners)} && {!(_type in GVAR(excludeMarkerTypeList))};
+  if (_revealedByUpdate) then {
+    _eventType = "CREATED";
+    if (_polyline isNotEqualTo []) then {_pos = _polyline};
+  };
 
   switch (_eventType) do {
 
@@ -67,6 +85,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       };
 
       if (_type in GVAR(excludeMarkerTypeList)) exitWith {
+        GVAR(deferredMarkerOwners) getOrDefault [_mrk_name, _mrk_owner, true];
         if (GVARMAIN(isDebug)) then {
           OCAPEXTLOG(ARR4("MARKER:CREATE: Marker",_mrk_name,"excluded by type",_type));
         };
@@ -80,11 +99,20 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       if (_type isEqualTo "") then {_type = "mil_dot"};
       GVAR(trackedMarkers) pushBackUnique _mrk_name;
 
-      private _mrk_color = "";
-      if (_color == "Default") then {
-        _mrk_color = (configfile >> "CfgMarkers" >> _type >> "color") call BIS_fnc_colorConfigToRGBA call bis_fnc_colorRGBtoHTML;
-      } else {
-        _mrk_color = (configfile >> "CfgMarkerColors" >> _color >> "color") call BIS_fnc_colorConfigToRGBA call bis_fnc_colorRGBtoHTML;
+      if (_mrk_name in GVAR(deferredMarkerOwners)) then {
+        _mrk_owner = GVAR(deferredMarkerOwners) deleteAt _mrk_name;
+        _creationTime = 0;
+      };
+
+      // Updates already carry a hex color. Creations carry a config classname.
+      private _mrk_color = _color;
+      if (!_revealedByUpdate) then {
+        private _colorConfig = if (_color == "Default") then {
+          configfile >> "CfgMarkers" >> _type >> "color"
+        } else {
+          configfile >> "CfgMarkerColors" >> _color >> "color"
+        };
+        _mrk_color = _colorConfig call BIS_fnc_colorConfigToRGBA call bis_fnc_colorRGBtoHTML;
       };
 
       private ["_sideOfMarker"];
@@ -224,7 +252,10 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       // Scripted markers can receive their final type after MarkerCreated fires.
       private _shape = markerShape _marker;
       private _type = markerType _marker;
-      if (_shape isEqualTo "" || {_type in GVAR(excludeMarkerTypeList)}) exitWith {};
+      if (_shape isEqualTo "") exitWith {};
+      if (_type in GVAR(excludeMarkerTypeList)) exitWith {
+        [QGVARMAIN(handleMarker), ["DEFERRED", _marker, _owner, [], _type]] call CBA_fnc_serverEvent;
+      };
 
       _pos = ATLToASL (markerPos [_marker, true]);
       _size = markerSize _marker;
@@ -288,7 +319,12 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       _mrk_color = (configfile >> "CfgMarkerColors" >> _color >> "color") call BIS_fnc_colorConfigToRGBA call bis_fnc_colorRGBtoHTML;
     };
 
-    [QGVARMAIN(handleMarker), ["UPDATED", _marker, player, _pos, _type, _shape, _size, _dir, _brush, _mrk_color, _alpha, _text]] call CBA_fnc_serverEvent;
+    private _update = ["UPDATED", _marker, player, _pos, _type, _shape, _size, _dir, _brush, _mrk_color, _alpha, _text];
+    // Reveal may need the full polyline for creation. Ordinary updates still use the center.
+    if (_shape isEqualTo "POLYLINE" && {GVAR(excludeMarkerTypeList) isNotEqualTo []}) then {
+      _update append [false, 0, markerPolyline _marker];
+    };
+    [QGVARMAIN(handleMarker), _update] call CBA_fnc_serverEvent;
   }];
 
   // handle marker deletions
@@ -343,7 +379,12 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       if (_isExcluded) then {continue};
 
       private _type = markerType _marker;
-      if (_type in GVAR(excludeMarkerTypeList)) then {continue};
+      if (_type in GVAR(excludeMarkerTypeList)) then {
+        if !(_marker in GVAR(trackedMarkers)) then {
+          GVAR(deferredMarkerOwners) set [_marker, objNull];
+        };
+        continue;
+      };
 
       // "Started polling starting markers" remoteExec ["hint", 0];
       // get intro object markers

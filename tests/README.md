@@ -17,11 +17,12 @@ the server-side submission checks run.
 
 ## Suites
 
-`marker_type_regressions.sqf` checks startup markers, scripted marker creation,
-updates and deletions. It also checks that the server rejects an excluded type
-when a submission bypasses the originating machine's filter. Use a fresh CBA-only
-multiplayer mission with the OCAP test build on the server and add the following
-to the mission's `cba_settings.sqf`.
+`marker_type_regressions.sqf` checks startup and scripted markers, including
+creation at the reveal frame when an excluded marker changes to an allowed type.
+It also checks updates, deletions, and the server's rejection of excluded marker
+types when a submission bypasses the originating machine's filter. Use a fresh
+CBA-only multiplayer mission with the OCAP test build on the server and add the
+following to the mission's `cba_settings.sqf`.
 
 ```sqf
 force OCAP_settings_autoStart = false;

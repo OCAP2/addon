@@ -289,7 +289,7 @@ GVAR(allSettings) = [
   /*
     CBA Setting: OCAP_settings_excludeMarkerTypeFromRecord
     Description:
-      Array of marker type classnames. Any marker whose type matches one of these is excluded from recording. Use single quotes! Default: []
+      Array of marker type classnames to exclude from recording. Use single quotes. Read at mission initialization. Default: []
 
     Setting Name:
       Marker Types To Exclude
@@ -305,7 +305,7 @@ GVAR(allSettings) = [
     "EDITBOX", // setting type
     [
       "Marker Types to Exclude", // Pretty name shown inside the ingame settings menu. Can be stringtable entry.
-      "Array of marker type classnames. Any marker with one of these types is excluded from recording. Use single quotes! Default: []"
+      "Array of marker type classnames to exclude from recording. Use single quotes. Changes apply on the next mission. Default: []"
     ],
     [COMPONENT_NAME, "Exclusions"], // Pretty name of the category where the setting can be found. Can be stringtable entry.
     "[]", // default string value

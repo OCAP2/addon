@@ -39,6 +39,10 @@ GVAR(serviceRearmSeen) = createHashMap;
 GVAR(staticWeaponSnapshot) = createHashMap;
 GVAR(staticDisassembleClaims) = [];
 GVAR(staticWeaponSeen) = createHashMap;
+// Unrevealed markers keep their original side, but entity IDs may be reused.
+{
+  if (_y isNotEqualTo []) then {(_y # 1) set [0, -1]};
+} forEach (missionNamespace getVariable [QGVAR(deferredMarkerOwners), createHashMap]);
 {
   _x setVariable [QGVARMAIN(isInitialized), nil];
   _x setVariable [QGVARMAIN(exclude), nil];

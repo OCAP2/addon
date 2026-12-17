@@ -148,6 +148,8 @@ GVAR(PFHObject) = [
           _x setVariable [QGVARMAIN(isInitialized), true, true];
         };
         _x setVariable [QGVARMAIN(id), GVAR(nextId), true];
+        private _markerOwnerId = _x getVariable QGVAR(deferredMarkerOwnerId);
+        if (!isNil "_markerOwnerId") then {_markerOwnerId set [0, GVAR(nextId)]};
         private _newUnit = [
           GVAR(captureFrameNo), //1
           GVAR(nextId), //2
@@ -295,6 +297,8 @@ GVAR(PFHObject) = [
         };
 
         _x setVariable [QGVARMAIN(id), GVAR(nextId), true];
+        private _markerOwnerId = _x getVariable QGVAR(deferredMarkerOwnerId);
+        if (!isNil "_markerOwnerId") then {_markerOwnerId set [0, GVAR(nextId)]};
 
         private _newVehicleData = [
           GVAR(captureFrameNo), //1

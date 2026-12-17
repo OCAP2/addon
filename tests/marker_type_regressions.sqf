@@ -13,6 +13,7 @@ private _assert = {
 };
 private _originalSend = OCAP_extension_fnc_sendData;
 private _originalFrame = OCAP_recorder_captureFrameNo;
+private _originalSessionReady = OCAP_extension_sessionReady;
 OCAP_test_markerCommands = [];
 OCAP_test_markerCreates = createHashMap;
 OCAP_extension_fnc_sendData = {
@@ -33,26 +34,37 @@ private _observer = ["OCAP_handleMarker", {
 }] call CBA_fnc_addEventHandler;
 
 private _initialExcluded = "ocap_marker_test_initial_empty";
+private _laterReveal = "ocap_marker_test_next_recording";
 private _initialKept = "ocap_marker_test_initial_kept";
 private _excluded = "ocap_marker_test_empty";
 private _scriptedReveal = "ocap_marker_test_scripted_reveal";
 private _kept = "ocap_marker_test_kept";
 private _transient = "ocap_marker_test_transient";
 private _rejected = "ocap_marker_test_direct";
+private _group = createGroup [west, false];
+private _creator = _group createUnit ["B_Soldier_F", [490, 490, 0], [], 0, "NONE"];
+private _replacement = objNull;
 private _error = "";
 
 try {
-  createMarker [_initialExcluded, [500, 500, 0]] setMarkerType "Empty";
+  createMarker [_initialExcluded, [500, 500, 0], 0, _creator] setMarkerType "Empty";
+  createMarker [_laterReveal, [505, 505, 0], 0, _creator] setMarkerType "Empty";
   createMarker [_initialKept, [510, 510, 0]] setMarkerType "mil_dot";
   // Let delayed creation events finish before triggering the initial marker scan.
   sleep 3;
   OCAP_test_markerEvents = [];
-  OCAP_recorder_captureFrameNo = 100;
+  OCAP_extension_sessionReady = true;
   OCAP_recorder_recording = true;
-  OCAP_recorder_startTime = time;
+  call OCAP_recorder_fnc_captureLoop;
 
   private _deadline = diag_tickTime + 15;
-  waitUntil {sleep 0.05; _initialKept in OCAP_recorder_trackedMarkers || {diag_tickTime > _deadline}};
+  waitUntil {
+    sleep 0.05;
+    (_initialKept in OCAP_recorder_trackedMarkers && {!isNil {_creator getVariable "OCAP_id"}}) || {diag_tickTime > _deadline}
+  };
+  call OCAP_recorder_fnc_removeCaptureHandlers;
+  private _creatorId = _creator getVariable ["OCAP_id", -1];
+  [_creatorId >= 0, "recorder assigned the startup marker creator an ID"] call _assert;
   [OCAP_test_markerCommands isEqualTo [[":MARKER:CREATE:", _initialKept]], "initial scan records only the allowed type"] call _assert;
   [OCAP_test_markerEvents isEqualTo [["CREATED", _initialKept]], "initial scan filters before dispatching its event"] call _assert;
 
@@ -97,11 +109,15 @@ try {
   [OCAP_test_markerCommands isEqualTo [
     [":MARKER:CREATE:", _initialKept], [":MARKER:CREATE:", _kept], [":MARKER:STATE:", _kept], [":MARKER:DELETE:", _kept]
   ], "a marker that changed to an excluded type can still be deleted from playback"] call _assert;
-  [([_kept, _excluded, _initialExcluded, _scriptedReveal, _transient] findIf {
+  [([_kept, _excluded, _initialExcluded, _laterReveal, _scriptedReveal, _transient] findIf {
     _x in OCAP_recorder_trackedMarkers || {_x in OCAP_recorder_trackedMarkerStates}
   }) == -1, "excluded and deleted markers leave no tracking state"] call _assert;
   [!(_excluded in OCAP_recorder_deferredMarkerOwners), "deleting a hidden marker clears its deferred entry"] call _assert;
 
+  deleteVehicle _creator;
+  _deadline = diag_tickTime + 5;
+  waitUntil {sleep 0.05; isNull _creator || {diag_tickTime > _deadline}};
+  [isNull _creator, "the original BLUFOR creator is no longer available at reveal"] call _assert;
   OCAP_recorder_captureFrameNo = 120;
   [[_initialExcluded, _scriptedReveal], {
     {
@@ -115,7 +131,7 @@ try {
   waitUntil {sleep 0.05; count OCAP_test_markerCommands >= 8 || {diag_tickTime > _deadline}};
   private _revealColor = (configFile >> "CfgMarkerColors" >> "ColorRed" >> "color") call BIS_fnc_colorConfigToRGBA call BIS_fnc_colorRGBtoHTML;
   {
-    private _marker = _x;
+    _x params ["_marker", "_ownerId", "_side"];
     private _create = OCAP_test_markerCreates getOrDefault [_marker, []];
     [
       ({_x isEqualTo [":MARKER:CREATE:", _marker]} count OCAP_test_markerCommands) == 1 &&
@@ -123,12 +139,16 @@ try {
       format ["%1 is created exactly once at the reveal frame with the allowed type and a hex color", _marker]
     ] call _assert;
     [
+      (_create # 6) isEqualTo _ownerId && {(_create # 9) isEqualTo _side},
+      format ["%1 keeps its creator ID and original side at reveal", _marker]
+    ] call _assert;
+    [
       _marker in OCAP_recorder_trackedMarkers && {!(_marker in OCAP_recorder_deferredMarkerOwners)} &&
       {((OCAP_recorder_trackedMarkerStates get _marker) # 3) isEqualTo "Revealed objective"} &&
       {[":MARKER:STATE:", _marker] in OCAP_test_markerCommands},
       format ["%1 receives ordinary updates after reveal", _marker]
     ] call _assert;
-  } forEach [_initialExcluded, _scriptedReveal];
+  } forEach [[_initialExcluded, _creatorId, "WEST"], [_scriptedReveal, -1, -1]];
 
   [[_initialExcluded, _scriptedReveal], {{deleteMarker _x} forEach _this}] remoteExecCall ["call", _markerOwner];
   _deadline = diag_tickTime + 15;
@@ -139,6 +159,29 @@ try {
     }) == -1,
     "revealed markers delete normally and leave no tracking state"
   ] call _assert;
+
+  OCAP_recorder_recording = false;
+  call OCAP_recorder_fnc_resetRecording;
+  _replacement = _group createUnit ["B_Soldier_F", [495, 495, 0], [], 0, "NONE"];
+  OCAP_recorder_nextId = _creatorId;
+  OCAP_extension_sessionReady = true;
+  OCAP_recorder_recording = true;
+  call OCAP_recorder_fnc_captureLoop;
+
+  _deadline = diag_tickTime + 15;
+  waitUntil {sleep 0.05; OCAP_recorder_nextId > _creatorId || {diag_tickTime > _deadline}};
+  call OCAP_recorder_fnc_removeCaptureHandlers;
+  [OCAP_recorder_nextId > _creatorId, "the next recording assigned the old creator's entity ID to another entity"] call _assert;
+  OCAP_recorder_captureFrameNo = 30;
+  [_laterReveal, {_this setMarkerType "hd_objective"}] remoteExecCall ["call", _markerOwner];
+
+  _deadline = diag_tickTime + 15;
+  waitUntil {sleep 0.05; _laterReveal in OCAP_test_markerCreates || {diag_tickTime > _deadline}};
+  private _create = OCAP_test_markerCreates getOrDefault [_laterReveal, []];
+  [
+    _create isNotEqualTo [] && {(_create # 4) == 30} && {(_create # 6) == -1} && {(_create # 9) isEqualTo "WEST"},
+    "a marker revealed after reset keeps its original side without a previous recording's entity ID"
+  ] call _assert;
 } catch {
   _error = _exception;
 };
@@ -146,10 +189,16 @@ try {
 deleteMarker _initialKept;
 deleteMarker _initialExcluded;
 deleteMarker _scriptedReveal;
+deleteMarker _laterReveal;
 ["OCAP_handleMarker", ["DELETED", _rejected, objNull]] call CBA_fnc_localEvent;
+call OCAP_recorder_fnc_removeCaptureHandlers;
 OCAP_recorder_recording = false;
 OCAP_recorder_startTime = nil;
 OCAP_recorder_captureFrameNo = _originalFrame;
+OCAP_extension_sessionReady = _originalSessionReady;
+deleteVehicle _creator;
+deleteVehicle _replacement;
+deleteGroup _group;
 {deleteMarker _x} forEach [_kept, _excluded, _transient];
 ["OCAP_handleMarker", _observer] call CBA_fnc_removeEventHandler;
 OCAP_extension_fnc_sendData = _originalSend;

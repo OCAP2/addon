@@ -19,8 +19,9 @@ the server-side submission checks run.
 
 `marker_type_regressions.sqf` checks startup and scripted markers, including
 creation at the reveal frame when an excluded marker changes to an allowed type.
-It also checks updates, deletions, and the server's rejection of excluded marker
-types when a submission bypasses the originating machine's filter. Use a fresh
+It checks creator and side after the original unit is removed, and verifies that
+a recording reset clears owner IDs for markers that are still hidden. It also
+checks updates, deletions, and direct submissions of excluded types. Use a fresh
 CBA-only multiplayer mission with the OCAP test build on the server and add the
 following to the mission's `cba_settings.sqf`.
 

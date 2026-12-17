@@ -41,7 +41,8 @@ Author:
 // Entries are added at marker create events and removed at marker delete events to avoid duplicate processing.
 GVAR(trackedMarkers) = []; // Markers which we save into replay
 GVAR(trackedMarkerStates) = createHashMap;
-// Keep the creator of each live, excluded marker so any client can reveal it.
+// Store the original side and a reference to the creator's current recording ID.
+// An empty entry represents a marker with no known creator.
 GVAR(deferredMarkerOwners) = createHashMap;
 
 // VARIABLE: OCAP_listener_markers
@@ -53,10 +54,24 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
 
   params["_eventType", "_mrk_name", "_mrk_owner", "_pos", "_type", "_shape", "_size", "_dir", "_brush", "_color", "_alpha", "_text", ["_forceGlobal", false], ["_creationTime", 0], ["_polyline", []]];
 
-  // These entries follow the live markers even while recording is paused.
-  if (_eventType isEqualTo "DEFERRED") exitWith {
-    if (_type in GVAR(excludeMarkerTypeList) && {!(_mrk_name in GVAR(trackedMarkers))}) then {
-      GVAR(deferredMarkerOwners) getOrDefault [_mrk_name, _mrk_owner, true];
+  // Deferred markers can outlive a unit or a recording. Keep their side and
+  // share an ID reference that the capture loop can fill after deferral.
+  if (_eventType in ["DEFERRED", "CREATED"] && {_type in GVAR(excludeMarkerTypeList)}) exitWith {
+    if (_mrk_name in GVAR(trackedMarkers)) exitWith {};
+    if ((GVAR(deferredMarkerOwners) getOrDefault [_mrk_name, [], true]) isNotEqualTo []) exitWith {};
+
+    private _ownerSide = if (_eventType isEqualTo "DEFERRED") then {_pos param [0, -1]} else {-1};
+    private _ownerIdRef = [-1];
+    if (!isNull _mrk_owner) then {
+      if (_ownerSide isEqualTo -1) then {_ownerSide = str side _mrk_owner};
+      _ownerIdRef = _mrk_owner getVariable [QGVAR(deferredMarkerOwnerId), _ownerIdRef];
+      private _currentId = if (isNil QGVAR(startTime)) then {-1} else {_mrk_owner getVariable [QGVARMAIN(id), -1]};
+      _ownerIdRef set [0, _currentId];
+      _mrk_owner setVariable [QGVAR(deferredMarkerOwnerId), _ownerIdRef];
+    };
+    if (_ownerSide isNotEqualTo -1 || {!isNull _mrk_owner}) then {
+      if (_forceGlobal) then {_ownerSide = -1};
+      GVAR(deferredMarkerOwners) set [_mrk_name, [_ownerSide, _ownerIdRef]];
     };
   };
   if (_eventType isEqualTo "DELETED") then {
@@ -84,13 +99,6 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         };
       };
 
-      if (_type in GVAR(excludeMarkerTypeList)) exitWith {
-        GVAR(deferredMarkerOwners) getOrDefault [_mrk_name, _mrk_owner, true];
-        if (GVARMAIN(isDebug)) then {
-          OCAPEXTLOG(ARR4("MARKER:CREATE: Marker",_mrk_name,"excluded by type",_type));
-        };
-      };
-
       if (GVARMAIN(isDebug)) then {
         format["CREATE:MARKER: Valid CREATED process of %1, sending to extension", _mrk_name] SYSCHAT;
         OCAPEXTLOG(ARR3("CREATE:MARKER: Valid CREATED process of",_mrk_name,", sending to extension"));
@@ -99,9 +107,20 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       if (_type isEqualTo "") then {_type = "mil_dot"};
       GVAR(trackedMarkers) pushBackUnique _mrk_name;
 
+      private _sideOfMarker = -1;
+      private _ownerId = -1;
       if (_mrk_name in GVAR(deferredMarkerOwners)) then {
-        _mrk_owner = GVAR(deferredMarkerOwners) deleteAt _mrk_name;
+        private _owner = GVAR(deferredMarkerOwners) deleteAt _mrk_name;
+        if (_owner isNotEqualTo []) then {
+          _sideOfMarker = _owner # 0;
+          _ownerId = _owner # 1 # 0;
+        };
         _creationTime = 0;
+      } else {
+        if (!isNull _mrk_owner) then {
+          if (!_forceGlobal) then {_sideOfMarker = str side _mrk_owner};
+          _ownerId = _mrk_owner getVariable [QGVARMAIN(id), 0];
+        };
       };
 
       // Updates already carry a hex color. Creations carry a config classname.
@@ -115,23 +134,12 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         _mrk_color = _colorConfig call BIS_fnc_colorConfigToRGBA call bis_fnc_colorRGBtoHTML;
       };
 
-      private ["_sideOfMarker"];
-      if (_mrk_owner isEqualTo objNull) then {
-        _forceGlobal = true;
-        _mrk_owner = -1;
-        _sideOfMarker = -1;
-      } else {
-        _sideOfMarker = str side _mrk_owner;
-        _mrk_owner = _mrk_owner getVariable[QGVARMAIN(id), 0];
-      };
-
       if (_sideOfMarker in ["EMPTY", "LOGIC", "UNKNOWN"] ||
       ("Projectile#" in _mrk_name) ||
       ("Detonation#" in _mrk_name) ||
       ("Mine#" in _mrk_name) ||
       ("ObjectMarker" in _mrk_name) ||
-      ("moduleCoverMap" in _mrk_name) ||
-      _forceGlobal) then {_sideOfMarker = -1};
+      ("moduleCoverMap" in _mrk_name)) then {_sideOfMarker = -1};
 
       private ["_polylinePos"];
       if (count _pos > 3) then {
@@ -160,9 +168,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
         };
       };
 
-      private _logParams = (str [_mrk_name, _dir, _type, _text, _captureFrameNo, -1, _mrk_owner, _mrk_color, _size, _sideOfMarker, _pos, _shape, _alpha, _brush]);
-
-      [":MARKER:CREATE:", [_mrk_name, _dir, _type, _text, _captureFrameNo, -1, _mrk_owner, _mrk_color, _size, _sideOfMarker, _pos, _shape, _alpha, _brush]] call EFUNC(extension,sendData);
+      [":MARKER:CREATE:", [_mrk_name, _dir, _type, _text, _captureFrameNo, -1, _ownerId, _mrk_color, _size, _sideOfMarker, _pos, _shape, _alpha, _brush]] call EFUNC(extension,sendData);
 
       // Seed state cache for diff tracking on updates
       GVAR(trackedMarkerStates) set [_mrk_name, [_pos, _dir, _alpha, _text, _mrk_color, str _size, _type, _brush, _shape]];
@@ -244,17 +250,18 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
     } forEach GVAR(excludeMarkerList);
     if (_isExcluded) exitWith {};
 
-    private _event = _this;
-    _event pushBack time;
+    // Sample the side before the setup delay, while the creator may still be alive.
+    private _ownerSide = if (isNull _owner || {GVAR(excludeMarkerTypeList) isEqualTo []}) then {-1} else {str side _owner};
 
     [{
-      params["_marker", "_channelNumber", "_owner", "_local", "_creationTime"];
+      params["_marker", "_owner", "_creationTime", "_ownerSide"];
       // Scripted markers can receive their final type after MarkerCreated fires.
       private _shape = markerShape _marker;
       private _type = markerType _marker;
       if (_shape isEqualTo "") exitWith {};
       if (_type in GVAR(excludeMarkerTypeList)) exitWith {
-        [QGVARMAIN(handleMarker), ["DEFERRED", _marker, _owner, [], _type]] call CBA_fnc_serverEvent;
+        // DEFERRED uses the state slot to carry only the original side.
+        [QGVARMAIN(handleMarker), ["DEFERRED", _marker, _owner, [_ownerSide], _type]] call CBA_fnc_serverEvent;
       };
 
       _pos = ATLToASL (markerPos [_marker, true]);
@@ -270,7 +277,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       };
 
       [QGVARMAIN(handleMarker), ["CREATED", _marker, _owner, _pos, _type, _shape, _size, _dir, _brush, _color, _alpha, _text, false, _creationTime]] call CBA_fnc_serverEvent;
-    }, _event, 2] call CBA_fnc_waitAndExecute;
+    }, [_marker, _owner, time, _ownerSide], 2] call CBA_fnc_waitAndExecute;
   }];
 
   // handle marker moves/updates
@@ -381,7 +388,7 @@ EGVAR(listener,markers) = [QGVARMAIN(handleMarker), {
       private _type = markerType _marker;
       if (_type in GVAR(excludeMarkerTypeList)) then {
         if !(_marker in GVAR(trackedMarkers)) then {
-          GVAR(deferredMarkerOwners) set [_marker, objNull];
+          GVAR(deferredMarkerOwners) getOrDefault [_marker, [], true];
         };
         continue;
       };

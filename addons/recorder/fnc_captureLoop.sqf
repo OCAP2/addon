@@ -75,7 +75,8 @@ GVAR(recordServerFps) = {
 };
 GVAR(serverFpsPFH) = [GVAR(recordServerFps), 10] call CBA_fnc_addPerFrameHandler;
 GVAR(weatherPFH) = [{ call FUNC(recordWeather) }, 60] call CBA_fnc_addPerFrameHandler;
-GVAR(structuresPFH) = [{ call FUNC(getStaticObjects) }, 15] call CBA_fnc_addPerFrameHandler;
+// Initial scan runs explicitly on captureFrameNo == 1 below; skip the immediate frame-0 PFH tick.
+GVAR(structuresPFH) = [{ if (GVAR(captureFrameNo) > 1) then { call FUNC(getStaticObjects) }; }, 15] call CBA_fnc_addPerFrameHandler;
 
 // Variable: OCAP_PFHObject
 // The CBA PerFrameHandler object that is created and used to run the capture loop.

@@ -56,6 +56,10 @@ private _toRemove = [];
 
 {
   _x params ["_id", "_reason"];
+  private _removedObj = GVAR(trackedStructures) getOrDefault [_id, objNull];
+  if (!isNull _removedObj) then {
+    _removedObj setVariable [QGVAR(structureId), nil];
+  };
   GVAR(trackedStructures) deleteAt _id;
   [":STRUCTURE:DELETE:", [_frame, _id, _reason]] call EFUNC(extension,sendData);
 } forEach _toRemove;

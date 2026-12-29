@@ -54,6 +54,7 @@ PREP(submitStaticWeapon);
 
 PREP(addEventIntegrations);
 PREP(getStaticObjects);
+PREP(captureLasers);
 PREP(trackSectors);
 PREP(handleChatMessage);
 PREP(redactLoginCommand);

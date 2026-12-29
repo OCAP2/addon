@@ -56,6 +56,8 @@ GVAR(trackedVehicles) = createHashMap;
 GVAR(trackedUnits) = createHashMap;
 GVAR(trackedStructures) = createHashMap;
 GVAR(nextStructureId) = 1;
+GVAR(trackedLasers) = createHashMap;
+GVAR(nextLaserId) = 1;
 
 // Pre-compute frame intervals that depend on frameCaptureDelay (constant for the mission)
 // Must be GVARs, not private — PFH code runs in a different scope.
@@ -112,6 +114,9 @@ GVAR(PFHObject) = [
       call FUNC(recordWeather);
       call FUNC(getStaticObjects);
     };
+
+    // Capture active handheld, vehicle, and UAV laser designators on this frame.
+    call FUNC(captureLasers);
 
     if (GVAR(captureFrameNo) == 10 || (GVAR(captureFrameNo) > 10 && EGVAR(settings,trackTimes) && GVAR(captureFrameNo) % EGVAR(settings,trackTimeInterval) == 0)) then {
       [] call FUNC(updateTime);

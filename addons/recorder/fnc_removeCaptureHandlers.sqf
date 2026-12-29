@@ -33,3 +33,7 @@ if (!isNil QGVAR(weatherPFH)) then {
   [GVAR(weatherPFH)] call CBA_fnc_removePerFrameHandler;
   GVAR(weatherPFH) = nil;
 };
+if (!isNil QGVAR(structuresPFH)) then {
+  [GVAR(structuresPFH)] call CBA_fnc_removePerFrameHandler;
+  GVAR(structuresPFH) = nil;
+};

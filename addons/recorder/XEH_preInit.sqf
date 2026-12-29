@@ -370,6 +370,31 @@ GVAR(allSettings) = [
   ],
 
   /*
+    CBA Setting: OCAP_settings_trackMissionStructures
+    Description:
+      Track Eden editor and Zeus placed static structures (buildings, bunkers, walls, fortifications) for 3D replay. Default: true
+
+    Setting Name:
+      Enable Mission Structure Tracking
+
+    Value Type:
+      Boolean
+  */
+  [
+    QEGVAR(settings,trackMissionStructures),
+    "CHECKBOX",
+    [
+      "Enable Mission Structure Tracking",
+      "Track Eden editor and Zeus placed static structures (buildings, bunkers, walls, fortifications) for 3D replay. Default: true"
+    ],
+    [COMPONENT_NAME, "Extra Tracking"],
+    true,
+    true,
+    {},
+    false
+  ],
+
+  /*
     CBA Setting: OCAP_settings_trackTickets
     Description:
       Will track respawn ticket counts for missionNamespace and each playable faction every 30th frame. Default: true

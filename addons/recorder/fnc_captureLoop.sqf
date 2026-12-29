@@ -41,6 +41,10 @@ if (!isNil QGVAR(weatherPFH)) then {
   [GVAR(weatherPFH)] call CBA_fnc_removePerFrameHandler;
   GVAR(weatherPFH) = nil;
 };
+if (!isNil QGVAR(structuresPFH)) then {
+  [GVAR(structuresPFH)] call CBA_fnc_removePerFrameHandler;
+  GVAR(structuresPFH) = nil;
+};
 if (isNil QGVAR(startTime)) then {
   GVAR(startTime) = time;
   publicVariable QGVAR(startTime);
@@ -50,6 +54,8 @@ if (isNil QGVAR(startTime)) then {
 
 GVAR(trackedVehicles) = createHashMap;
 GVAR(trackedUnits) = createHashMap;
+GVAR(trackedStructures) = createHashMap;
+GVAR(nextStructureId) = 1;
 
 // Pre-compute frame intervals that depend on frameCaptureDelay (constant for the mission)
 // Must be GVARs, not private — PFH code runs in a different scope.
@@ -69,6 +75,7 @@ GVAR(recordServerFps) = {
 };
 GVAR(serverFpsPFH) = [GVAR(recordServerFps), 10] call CBA_fnc_addPerFrameHandler;
 GVAR(weatherPFH) = [{ call FUNC(recordWeather) }, 60] call CBA_fnc_addPerFrameHandler;
+GVAR(structuresPFH) = [{ call FUNC(getStaticObjects) }, 15] call CBA_fnc_addPerFrameHandler;
 
 // Variable: OCAP_PFHObject
 // The CBA PerFrameHandler object that is created and used to run the capture loop.
@@ -97,11 +104,12 @@ GVAR(PFHObject) = [
       call FUNC(recordRadioPropagation);
     };
 
-    // Capture immediately so the Stats panel has a value from the start.
-    // The dedicated CBA PFHs record subsequent FPS / weather samples.
+    // Capture immediately so the Stats panel and 3D view have values from the start.
+    // The dedicated CBA PFHs record subsequent FPS / weather / structure deltas.
     if (GVAR(captureFrameNo) == 1) then {
       call GVAR(recordServerFps);
       call FUNC(recordWeather);
+      call FUNC(getStaticObjects);
     };
 
     if (GVAR(captureFrameNo) == 10 || (GVAR(captureFrameNo) > 10 && EGVAR(settings,trackTimes) && GVAR(captureFrameNo) % EGVAR(settings,trackTimeInterval) == 0)) then {

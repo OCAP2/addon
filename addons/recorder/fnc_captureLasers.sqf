@@ -31,7 +31,6 @@ Author:
 #include "script_component.hpp"
 
 if (!isServer || {!SHOULDSAVEEVENTS} || {!EGVAR(extension,sessionReady)}) exitWith {};
-if (!(missionNamespace getVariable [QEGVAR(settings,trackLasers), true])) exitWith {};
 
 if (isNil QGVAR(trackedLasers)) then {
   GVAR(trackedLasers) = createHashMap;
@@ -39,7 +38,20 @@ if (isNil QGVAR(trackedLasers)) then {
 };
 
 private _frame = GVAR(captureFrameNo) max 1;
+
+// If tracking is disabled mid-recording, flush any still-active beams so
+// playback does not leave them stuck on for the rest of the mission.
+if (!(missionNamespace getVariable [QEGVAR(settings,trackLasers), true])) exitWith {
+  if (count GVAR(trackedLasers) > 0) then {
+    {
+      [":LASER:DELETE:", [_frame, _y select 0]] call EFUNC(extension,sendData);
+    } forEach GVAR(trackedLasers);
+    GVAR(trackedLasers) = createHashMap;
+  };
+};
+
 private _hasAceLaser = isClass (configFile >> "CfgPatches" >> "ace_laser");
+private _hasAceGetCode = _hasAceLaser && {!isNil "ace_laser_fnc_getLaserCode"};
 private _aceEmitters = if (_hasAceLaser) then {
   missionNamespace getVariable ["ace_laser_laserEmitters", createHashMap]
 } else {
@@ -86,8 +98,12 @@ private _seenTargets = [];
     _emitterId = _owner getVariable [QGVARMAIN(id), -1];
   };
   private _sideStr = str (side _emitter);
-  private _code = round (_args param [4, _emitter getVariable ["ace_laser_code", 1111], [0]]);
-  if (_code < 0) then { _code = 0 };
+  private _fallbackCode = if (_hasAceGetCode) then {
+    [_emitter] call ace_laser_fnc_getLaserCode
+  } else {
+    _emitter getVariable ["ace_laser_code", 1111]
+  };
+  private _code = (round (_args param [4, _fallbackCode, [0]])) max 0;
 
   _current set [format ["ace_%1", _uuid], [_emitterId, _sideStr, _code, _srcPos, _tgtPos]];
 } forEach _aceEmitters;
@@ -119,7 +135,12 @@ if (_allTargets isNotEqualTo []) then {
       _emitterId = _emitter getVariable [QGVARMAIN(id), -1];
       _sideStr = str (side _emitter);
       if (_hasAceLaser) then {
-        _code = round (_emitter getVariable ["ace_laser_code", 1111]);
+        private _rawCode = if (_hasAceGetCode) then {
+          [_emitter] call ace_laser_fnc_getLaserCode
+        } else {
+          _emitter getVariable ["ace_laser_code", 1111]
+        };
+        _code = (round _rawCode) max 0;
       };
     } else {
       private _tType = toLower (typeOf _targetObj);
@@ -173,10 +194,12 @@ private _removedKeys = [];
     GVAR(nextLaserId) = _laserId + 1;
     _shouldSend = true;
   } else {
-    _existing params ["_prevId", "_prevSrc", "_prevTgt", "_prevCode"];
+    _existing params ["_prevId", "_prevSrc", "_prevTgt", "_prevCode", ["_prevEmitterId", -1], ["_prevSideStr", ""]];
     _laserId = _prevId;
     if (
       _code != _prevCode ||
+      {_emitterId != _prevEmitterId} ||
+      {_sideStr != _prevSideStr} ||
       {(_tgtPos vectorDistance _prevTgt) >= 1.5} ||
       {(_srcPos vectorDistance _prevSrc) >= 2.0}
     ) then {
@@ -185,7 +208,7 @@ private _removedKeys = [];
   };
 
   if (_shouldSend) then {
-    GVAR(trackedLasers) set [_key, [_laserId, +_srcPos, +_tgtPos, _code]];
+    GVAR(trackedLasers) set [_key, [_laserId, +_srcPos, +_tgtPos, _code, _emitterId, _sideStr]];
     [":LASER:STATE:", [
       _frame,
       _laserId,

@@ -115,9 +115,6 @@ GVAR(PFHObject) = [
       call FUNC(getStaticObjects);
     };
 
-    // Capture active handheld, vehicle, and UAV laser designators on this frame.
-    call FUNC(captureLasers);
-
     if (GVAR(captureFrameNo) == 10 || (GVAR(captureFrameNo) > 10 && EGVAR(settings,trackTimes) && GVAR(captureFrameNo) % EGVAR(settings,trackTimeInterval) == 0)) then {
       [] call FUNC(updateTime);
     };
@@ -411,6 +408,10 @@ GVAR(PFHObject) = [
     { GVAR(trackedVehicles) deleteAt _x } forEach _toRemove;
 
     call FUNC(trackZeus);
+
+    // Capture active laser designators after unit/vehicle loops so all entities
+    // on this frame already have OCAP_main_id assigned and create events queued.
+    call FUNC(captureLasers);
 
     if (GVARMAIN(isDebug)) then {
       private _logStr = format["Frame %1 processed in %2ms", GVAR(captureFrameNo), diag_tickTime - _loopStart];

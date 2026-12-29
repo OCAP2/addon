@@ -56,6 +56,8 @@ GVAR(trackedVehicles) = createHashMap;
 GVAR(trackedUnits) = createHashMap;
 GVAR(trackedStructures) = createHashMap;
 GVAR(nextStructureId) = 1;
+GVAR(trackedLasers) = createHashMap;
+GVAR(nextLaserId) = 1;
 
 // Pre-compute frame intervals that depend on frameCaptureDelay (constant for the mission)
 // Must be GVARs, not private — PFH code runs in a different scope.
@@ -406,6 +408,10 @@ GVAR(PFHObject) = [
     { GVAR(trackedVehicles) deleteAt _x } forEach _toRemove;
 
     call FUNC(trackZeus);
+
+    // Capture active laser designators after unit/vehicle loops so all entities
+    // on this frame already have OCAP_main_id assigned and create events queued.
+    call FUNC(captureLasers);
 
     if (GVARMAIN(isDebug)) then {
       private _logStr = format["Frame %1 processed in %2ms", GVAR(captureFrameNo), diag_tickTime - _loopStart];

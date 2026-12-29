@@ -51,6 +51,8 @@ GVAR(staticWeaponSeen) = createHashMap;
 } forEach (missionNamespace getVariable [QGVAR(trackedStructures), createHashMap]);
 GVAR(trackedStructures) = createHashMap;
 GVAR(nextStructureId) = 1;
+GVAR(trackedLasers) = createHashMap;
+GVAR(nextLaserId) = 1;
 {
   _x setVariable [QGVARMAIN(isInitialized), nil];
   _x setVariable [QGVARMAIN(exclude), nil];

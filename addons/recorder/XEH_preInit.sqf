@@ -395,6 +395,31 @@ GVAR(allSettings) = [
   ],
 
   /*
+    CBA Setting: OCAP_settings_trackLasers
+    Description:
+      Track active handheld and vehicle laser designators, beam endpoints, and ACE3 laser codes for 2D/3D replay. Default: true
+
+    Setting Name:
+      Enable Laser Designator Tracking
+
+    Value Type:
+      Boolean
+  */
+  [
+    QEGVAR(settings,trackLasers),
+    "CHECKBOX",
+    [
+      "Enable Laser Designator Tracking",
+      "Track active handheld and vehicle laser designators, beam endpoints, and ACE3 laser codes for 2D/3D replay. Default: true"
+    ],
+    [COMPONENT_NAME, "Extra Tracking"],
+    true,
+    true,
+    {},
+    false
+  ],
+
+  /*
     CBA Setting: OCAP_settings_trackTickets
     Description:
       Will track respawn ticket counts for missionNamespace and each playable faction every 30th frame. Default: true

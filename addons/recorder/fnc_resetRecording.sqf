@@ -45,11 +45,13 @@ GVAR(staticWeaponSeen) = createHashMap;
 } forEach (missionNamespace getVariable [QGVAR(deferredMarkerOwners), createHashMap]);
 // Clear per-object structure tracking so a same-mission restart captures all structures again.
 {
-  if (!isNull _y) then {
+  if (!isNull _y && {!isSimpleObject _y}) then {
     _y setVariable [QGVAR(structureId), nil];
   };
 } forEach (missionNamespace getVariable [QGVAR(trackedStructures), createHashMap]);
 GVAR(trackedStructures) = createHashMap;
+GVAR(trackedStructureKeys) = createHashMap;
+GVAR(trackedStructureIdToKey) = createHashMap;
 GVAR(nextStructureId) = 1;
 GVAR(trackedLasers) = createHashMap;
 GVAR(nextLaserId) = 1;

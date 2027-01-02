@@ -55,6 +55,8 @@ if (isNil QGVAR(startTime)) then {
 GVAR(trackedVehicles) = createHashMap;
 GVAR(trackedUnits) = createHashMap;
 GVAR(trackedStructures) = createHashMap;
+GVAR(trackedStructureKeys) = createHashMap;
+GVAR(trackedStructureIdToKey) = createHashMap;
 GVAR(nextStructureId) = 1;
 GVAR(trackedLasers) = createHashMap;
 GVAR(nextLaserId) = 1;
